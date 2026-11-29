@@ -1,0 +1,52 @@
+# gateway settings. The single entry point: every client calls :8080, and the routes below send
+# each request on to the app that owns it. The gateway changes nothing in the request.
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # The backend addresses come from environment variables, so the containers (T15) can
+          # point them at the Compose service names. The default after ":" is the app started with
+          # `spring-boot:run` on your machine.
+          routes:
+            - id: registration
+              uri: ${REGISTRATION_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/registration/**
+              # Lower order = checked first. Must come before the "core" catch-all.
+              order: 1
+            - id: notification
+              uri: ${NOTIFICATION_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/notification/**
+              order: 1
+            # WebSocket (STOMP, later). The gateway sees the "Upgrade: websocket" header and opens
+            # a ws:// connection to the same address, so an http:// URI is right here too.
+            - id: notification-ws
+              uri: ${NOTIFICATION_URI:http://localhost:8083}
+              predicates:
+                - Path=/ws/**
+              order: 1
+            # Everything else under /api/v1 belongs to core-app (the modular monolith).
+            - id: core
+              uri: ${CORE_APP_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/**
+              order: 100
+          httpclient:
+            # Give up connecting to a backend after 3 s (milliseconds) -> 503.
+            connect-timeout: 3000
+            # Give up waiting for a backend's answer after 30 s -> 504.
+            response-timeout: 30s
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info

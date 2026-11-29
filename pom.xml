@@ -33,6 +33,7 @@
         <module>backend/core-app</module>
         <module>backend/registration-service</module>
         <module>backend/notification-service</module>
+        <module>backend/gateway</module>
     </modules>
 
     <!--

@@ -314,8 +314,13 @@ quarantined with an issue link. They are never silently deleted.
   `SchemaIsolationIT` runs the Compose init script in Testcontainers and, logged in as the
   service's user, gets "permission denied" on every other schema. registration in T10,
   notification in T11.)*
-- [ ] I3. All 4 apps start against Compose. `GET /actuator/health` returns `UP` on each. The three
-  `/ping` routes in Commands answer through the gateway on :8080.
+- [x] I3. All 4 apps start against Compose. `GET /actuator/health` returns `UP` on each. The three
+  `/ping` routes in Commands answer through the gateway on :8080. *(Done 2026-11-29 in T13: the 4
+  apps run with `spring-boot:run` against Compose, `bash infra/smoke.sh` exits 0, and exits 1
+  with registration-service stopped (gateway answers 503 problem JSON). `GatewayRoutingIT` covers
+  every route and the 404/503/504 cases. The gateway's 503/504 use `code` from the HTTP status
+  name (`SERVICE_UNAVAILABLE`, `GATEWAY_TIMEOUT`), like `CampusProblemHandler` does for statuses
+  without a `ProblemCode`.)*
 
 **Eventing (outbox)**
 - [x] O1. A test event saved in the same transaction as a business row appears on Kafka with the
