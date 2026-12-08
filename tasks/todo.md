@@ -45,7 +45,7 @@ ids that the task closes are ticked.
 - [x] [T12](platform/task12.md): Topics, keys, retention, Kafka-only rule, replay (7) · closes O5, O6
 - [x] [T13](platform/task13.md): Gateway routes + smoke script (6) · closes I3
 - [x] [T14](platform/task14.md): Gateway per-IP rate limiting (5) · closes R1
-- [ ] [T15](platform/task15.md): App container images + `apps` profile (6) · closes K1
+- [x] [T15](platform/task15.md): App container images + `apps` profile (6) · closes K1
 - [ ] ◆ **Checkpoint C: Platform runs end to end** (in [task15.md](platform/task15.md)) · closes P1 🙋
 
 ### Phase 4: Observability

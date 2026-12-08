@@ -1,0 +1,7 @@
+# Docker builds use the repo root as context (infra/docker/spring-app.Dockerfile).
+# Send nothing except the 4 runnable app jars built by `./mvnw package`.
+*
+!backend/core-app/target/*.jar
+!backend/registration-service/target/*.jar
+!backend/notification-service/target/*.jar
+!backend/gateway/target/*.jar

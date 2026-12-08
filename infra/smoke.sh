@@ -27,7 +27,9 @@ APP_SERVICES="${APP_SERVICES:-gateway core-app registration-service notification
 # Seconds before one HTTP call gives up.
 TIMEOUT="${TIMEOUT:-5}"
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# `pwd -W` gives the Windows form (C:/...) in Git Bash, needed because path conversion is off;
+# elsewhere it fails and plain `pwd` is used.
+ROOT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
 failures=0
 
 pass() { echo "  ok    $*"; }

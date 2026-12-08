@@ -366,8 +366,16 @@ quarantined with an issue link. They are never silently deleted.
   down, the limiter lets requests through (fail open).)*
 
 **Containers**
-- [ ] K1. `./mvnw package -DskipTests` followed by `docker compose … --profile apps up -d --build --wait`
+- [x] K1. `./mvnw package -DskipTests` followed by `docker compose … --profile apps up -d --build --wait`
   brings all 4 apps up healthy, and `infra/smoke.sh` passes against them. Images run as non-root.
+  *(Done 2026-12-08 in T15: `MODE=compose bash infra/smoke.sh` exits 0, and 1 with one app
+  stopped. The apps run as uid 999 (`campus`). After a code-only change and a full
+  `./mvnw package`, only the `application` layer is rebuilt; the other layers come from the
+  cache. Image base: `eclipse-temurin:21.0.13.1_2-jre-noble`. The healthcheck is in Compose, not in
+  the Dockerfile, because it needs each app's port. Containers run with no Spring profile, so the
+  dev-only probes are off. Memory used by the `apps` profile at idle: about 980 MiB in total
+  (core-app ~300 MiB of its 768 MiB limit; gateway, registration-service and
+  notification-service ~210-235 MiB each of 512 MiB).)*
 
 **Errors and API**
 - [x] E1. An unhandled exception, a validation failure, a `CampusProblem`, and an unknown route

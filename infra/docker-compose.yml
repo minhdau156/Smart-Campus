@@ -5,8 +5,35 @@
 #   Wipe data:   docker compose -f infra/docker-compose.yml down -v
 #
 # Every image tag is pinned (no "latest"). Ports listen on 127.0.0.1 only (this computer).
-# Later tasks add profiles: "apps" (the 4 backend apps, T15) and "observability" (T16-T18).
+# Profile "apps" adds the 4 backend apps as containers (see the end of the services list).
+# Later tasks add the profile "observability" (T16-T18).
 name: smart-campus
+
+# Shared settings of the 4 app containers (profile "apps"). "x-" blocks are ignored by Compose
+# itself; the services below copy them with YAML anchors (<<: *name).
+x-spring-app-build: &spring-app-build
+  # Repo root: the Dockerfile copies backend/<app>/target/*.jar (see /.dockerignore).
+  context: ..
+  dockerfile: infra/docker/spring-app.Dockerfile
+
+x-spring-app-env: &spring-app-env
+  # The JVM sizes its heap from the container's memory limit, not the host's RAM.
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+
+x-spring-app: &spring-app
+  profiles: ["apps"]
+  deploy:
+    resources:
+      limits:
+        memory: 512m
+  healthcheck:
+    # The JRE image has no curl, so ask /actuator/health with bash's /dev/tcp on the app's own
+    # port. "CMD bash -c", not CMD-SHELL: CMD-SHELL runs /bin/sh (dash on Ubuntu), which has no /dev/tcp.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/$${SERVER_PORT} && printf 'GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 40s
 
 services:
   postgres:
@@ -159,6 +186,82 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # ---------------------------------------------------------------------------------------------
+  # Profile "apps": the 4 backend apps as containers (T15). Build the jars first:
+  #   ./mvnw package -DskipTests
+  #   docker compose -f infra/docker-compose.yml --profile apps up -d --build --wait
+  # Only the gateway is published (127.0.0.1:8080). The apps reach the infra by service name.
+  # No Spring profile is on, so dev-only probe endpoints and tables stay off.
+  # ---------------------------------------------------------------------------------------------
+  core-app:
+    <<: *spring-app
+    build:
+      <<: *spring-app-build
+      args:
+        JAR_FILE: backend/core-app/target/core-app-*.jar
+    environment:
+      <<: *spring-app-env
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_PASSWORD: ${CORE_APP_DB_PASSWORD}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on: &needs-postgres-and-kafka
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+
+  registration-service:
+    <<: *spring-app
+    build:
+      <<: *spring-app-build
+      args:
+        JAR_FILE: backend/registration-service/target/registration-service-*.jar
+    environment:
+      <<: *spring-app-env
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_PASSWORD: ${REGISTRATION_SVC_DB_PASSWORD}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on: *needs-postgres-and-kafka
+
+  notification-service:
+    <<: *spring-app
+    build:
+      <<: *spring-app-build
+      args:
+        JAR_FILE: backend/notification-service/target/notification-service-*.jar
+    environment:
+      <<: *spring-app-env
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_SVC_DB_PASSWORD}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on: *needs-postgres-and-kafka
+
+  gateway:
+    <<: *spring-app
+    build:
+      <<: *spring-app-build
+      args:
+        JAR_FILE: backend/gateway/target/gateway-*.jar
+    environment:
+      <<: *spring-app-env
+      SERVER_PORT: 8080
+      SPRING_DATA_REDIS_HOST: redis
+      CORE_APP_URI: http://core-app:8081
+      REGISTRATION_URI: http://registration-service:8082
+      NOTIFICATION_URI: http://notification-service:8083
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres-data:
