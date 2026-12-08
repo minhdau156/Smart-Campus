@@ -120,8 +120,9 @@ curl -s localhost:8080/api/v1/registration/ping   # → registration-service via
 curl -s localhost:8080/api/v1/notification/ping   # → notification-service via gateway
 ```
 
-Local ports: gateway 8080, core-app 8081, registration 8082, notification 8083, Postgres 5432,
-Redis 6379, Kafka 9092, Keycloak 8180, OpenSearch 9200, RustFS S3 API 9000 (console 9001), Mailpit 8025,
+Local ports: gateway 8080, core-app 8081, registration 8082, notification 8083, Postgres 5433
+(on your computer; inside the Compose network it is still `postgres:5432`. Changed from 5432 on
+2026-11-24 by minhdau156, so it does not clash with another Postgres on 5432), Redis 6379, Kafka 9092, Keycloak 8180, OpenSearch 9200, RustFS S3 API 9000 (console 9001), Mailpit 8025,
 Grafana 3000.
 
 ## Project Structure
@@ -148,7 +149,7 @@ smart-campus/                          (repo root = C:\Smart Campus)
 │   ├── docker/spring-app.Dockerfile    one image recipe for all 4 apps
 │   ├── postgres/init/                  creates schemas + per-service DB users
 │   ├── otel/  prometheus/  grafana/{provisioning,dashboards}/
-│   ├── smoke.sh  replay.sh
+│   ├── smoke.sh  replay.sh  consumer-registry.txt (replayable or not, per consumer)
 ├── docs/                               source PDFs
 │   ├── api/                            exported OpenAPI JSON per app/group (committed)
 │   └── adr/                            ADR-0001… (Arch decisions 1–8 copied in + D1–D6 + Boot 4)
@@ -215,7 +216,7 @@ Rules:
 | # | Decision | Rationale | Rejected alternative |
 |---|---|---|---|
 | D1 | **Outbox = Spring Modulith Event Publication Registry (JDBC) + Kafka externalization.** Events are written to `event_publication` in the business transaction. They are published to Kafka after commit. Incomplete publications are retried on startup and on a schedule. | Satisfies ADR-5 (no lost or phantom events) without writing our own relay. Works the same in all three backend apps. | Hand-written `outbox_events` table + `@Scheduled` relay (more code, same guarantees). Debezium (more infra). |
-| D2 | **Consumers deduplicate by `eventId`.** Each consuming module has a `<schema>.processed_events(event_id PK, processed_at)` row, inserted in the same transaction as the side effect. A duplicate key means skip. | Kafka delivers at least once. This makes delivery effectively once per consumer. | Kafka exactly-once transactions (do not cover DB side effects). |
+| D2 | **Consumers deduplicate by `eventId`.** Each consuming module has a `<schema>.processed_events(consumer, event_id, processed_at, PK(consumer, event_id))` table. platform-starter's `IdempotentConsumer` inserts the row in the same transaction as the side effect (`ON CONFLICT DO NOTHING`); 0 rows inserted means a repeat, so skip. The `consumer` part lets two listeners in one schema each handle an event once (T11, 2026-11-24). | Kafka delivers at least once. This makes delivery effectively once per consumer. | Kafka exactly-once transactions (do not cover DB side effects). |
 | D3 | **Schema isolation is enforced twice.** (a) Modulith `verify()` + an ArchUnit rule ban cross-module JPA/JDBC access in `core-app`. (b) `registration-service` and `notification-service` connect as DB users with privileges only on their own schema. | A schema violation fails the build in core-app and fails at runtime in the extracted services. | Separate DB users per core-app module (one datasource makes this impractical). |
 | D4 | **Event envelope adds `schemaVersion`** to the Arch §6 envelope. The W3C `traceparent` travels in Kafka headers, not in the payload. | Allows payloads to evolve. Tracing stays out of the business data. | Version encoded in the type name (`EnrollmentConfirmedV2`). |
 | D5 | **Cross-module events are consumed only from Kafka**, even between modules inside `core-app`. In-process listeners (`@ApplicationModuleListener`, `@EventListener`, `@TransactionalEventListener`) may only handle the module's *own* events, and an ArchUnit rule enforces this. Event topics use `retention.ms=-1`. **Replay** = delete the consumer's derived tables and its `processed_events`, reset the consumer group to the earliest offset, restart. Only read-model consumers can be replayed. Consumers with external side effects (email, push) are registered as non-replayable, and `replay.sh` refuses them. | Arch §3 (all cross-module changes via Kafka) and Arch §4 (read models can be dropped and replayed). In-process delivery cannot be replayed. | In-process Modulith listeners inside `core-app` (faster, but no replay and two delivery paths). Compacted topics (lose history per key). |
@@ -228,6 +229,57 @@ because each app has one datasource.
 
 **D1 must be verified in task 7.** If any outbox success criterion (O1–O4) cannot be met with the
 Modulith registry, fall back to the hand-written outbox and update D1 before going further.
+
+**D1 spike notes (T7, 2026-11-22). Result: D1 kept, with at-least-once delivery.**
+- *Setup:* Spring Modulith 2.1.3 (`spring-modulith-starter-jdbc` + `spring-modulith-events-kafka`),
+  Spring Kafka 4.1.3, kafka-clients 4.2.2; broker `apache/kafka:4.4.0`, DB `postgres:19.0-alpine3.24`
+  (Testcontainers). Externalization mode `module-listener` (default): after commit, an async
+  listener calls `KafkaTemplate.send(...)` and the publication is marked complete only when that
+  future succeeds.
+- *Settings:* `spring.modulith.events.jdbc.schema=platform` (table made by Flyway
+  `V202611220100__event_publication.sql`, copied from the jar's `schemas/v2/schema-postgresql.sql`);
+  `republish-outstanding-events-on-restart=true`; staleness `published`/`processing` 5m (stuck
+  in-flight rows become FAILED); `OutboxRetryJob` calls `FailedEventPublications.resubmit(...)`
+  every `campus.outbox.retry-interval` (30s; tests 2s). It picks only FAILED rows and marks each
+  RESUBMITTED first, so it never re-sends a row still in flight. Producer: `acks=all`, idempotence
+  on (Kafka default), String key, `ByteArraySerializer` value (Modulith writes the JSON itself,
+  `spring.modulith.events.kafka.enable-json=true`). Production keeps Kafka's timeouts
+  (`delivery.timeout.ms` 120 s); the test profile uses 1 s request / 8 s delivery / 2 s max.block.
+- *How the key is set (T12 depends on this):* an `EventExternalizationConfiguration` bean
+  (`externalizing().select(predicate).route(DomainEvent.class, fn)`) returns
+  `RoutingTarget.forTarget(topic).andKey(key)`, with the key already computed as a String. Modulith
+  puts it in the `kafka_messageKey` header and `KafkaTemplate` sends it as the record key. No SpEL
+  and no annotation on the event. **Caveat:** an event that is resent is read back from the registry
+  JSON as `DomainEvent` with an untyped payload (a `Map`), so the key must come from envelope fields
+  (as the probe does with `aggregateId`), or T12 must register a `DomainEvent` deserializer that
+  uses `EventTypes` to restore the payload class before `Topics.keyOf` reads a payload field.
+  *(Settled in T12, 2026-11-26: a third, smaller way. `Topics.keyOf` also reads the key field from
+  a `Map` payload (a typed id comes back as `{"value": …}`), so no deserializer is needed. Each app
+  declares one `EventRoute` bean per event type (platform-starter `edu.campus.starter.events`); the
+  starter builds the `EventExternalizationConfiguration` from them, and its `EventKeyCheck` listener
+  computes the key inside `publishEvent`, so a missing key throws and rolls the business
+  transaction back instead of failing after commit.)*
+- *Observed:* O1 one record, full envelope, key = probe id, then COMPLETED. O2 rollback: no row in
+  `outbox_probe` or `event_publication`, no record after 2× the interval. O3 broker paused
+  (`docker pause`): the commit succeeds, the publication stays incomplete (PROCESSING, then FAILED
+  after the producer timeout), it is COMPLETED only after unpause + acknowledgement. **Duplicate
+  found:** when the outage is longer than `delivery.timeout.ms`, the frozen broker still writes
+  the request that was waiting in its network buffer, and the resubmission writes it again: 2
+  records with the same `eventId` (seen 2 of 2 runs). With an outage shorter than the delivery
+  timeout, the idempotent producer resends the same batch and the broker drops the repeat: exactly
+  1 record. A hand-written outbox has the same limit, so the fix is D2 (consumer dedupe by
+  `eventId`), not a different outbox.
+- *Trap found:* `spring.modulith.events.jdbc.schema-initialization.enabled` must be set to `false`
+  explicitly. In 2.1.3 the condition is `matchIfMissing = true` (the docs say default false), so
+  without it Modulith runs `CREATE SCHEMA IF NOT EXISTS platform` at startup, which fails as
+  `core_app` against Compose. Tests did not show it (Testcontainers DB user is a superuser);
+  `CoreApplicationIT.modulithDoesNotCreateTablesItself` now guards it. Each extracted service must
+  set it too.
+- *Moved in T8:* all of the settings above (except the test profile's short timeouts) and
+  `OutboxRetryJob` now live in `platform-starter` (`campus-platform-defaults.yml`, lowest
+  priority; `jdbc.schema` = the app's `spring.flyway.default-schema`), so every app gets the same
+  outbox setup by depending on the starter. The module-detection rule moved there too
+  (`CampusModuleDetection`, via `META-INF/spring.factories`).
 
 ## Testing Strategy
 
@@ -249,51 +301,76 @@ quarantined with an issue link. They are never silently deleted.
 - [ ] P1. A fresh clone with JDK 21, Node 24, and Docker can run `./mvnw verify` with no other
   setup. The build passes, including the ITs (failsafe) and `spotless:check`.
 - [ ] P2. `npm --prefix frontend/web ci && npm --prefix frontend/web run lint test build` passes.
-- [ ] P3. Adding a class in `core-app` that imports another module's `internal` package makes
+- [x] P3. Adding a class in `core-app` that imports another module's `internal` package makes
   `./mvnw test` fail with a Modulith violation. Proven by a test fixture that is kept in the repo.
 
 **Infrastructure**
 - [x] I1. `docker compose -f infra/docker-compose.yml up -d --wait` returns with every container
   healthy in under 3 minutes on a warm image cache.
-- [ ] I2. Postgres contains the schemas `identity, course, timetable, registration, grade,
+- [x] I2. Postgres contains the schemas `identity, course, timetable, registration, grade,
   announcement, club, marketplace, lostfound, notification, payment, platform`. User
   `registration_svc` can read and write only `registration`. User `notification_svc` can read and
-  write only `notification`. Both proven by IT.
-- [ ] I3. All 4 apps start against Compose. `GET /actuator/health` returns `UP` on each. The three
-  `/ping` routes in Commands answer through the gateway on :8080.
+  write only `notification`. Both proven by IT. *(Done 2026-11-24: in each service,
+  `SchemaIsolationIT` runs the Compose init script in Testcontainers and, logged in as the
+  service's user, gets "permission denied" on every other schema. registration in T10,
+  notification in T11.)*
+- [x] I3. All 4 apps start against Compose. `GET /actuator/health` returns `UP` on each. The three
+  `/ping` routes in Commands answer through the gateway on :8080. *(Done 2026-11-29 in T13: the 4
+  apps run with `spring-boot:run` against Compose, `bash infra/smoke.sh` exits 0, and exits 1
+  with registration-service stopped (gateway answers 503 problem JSON). `GatewayRoutingIT` covers
+  every route and the 404/503/504 cases. The gateway's 503/504 use `code` from the HTTP status
+  name (`SERVICE_UNAVAILABLE`, `GATEWAY_TIMEOUT`), like `CampusProblemHandler` does for statuses
+  without a `ProblemCode`.)*
 
 **Eventing (outbox)**
-- [ ] O1. A test event saved in the same transaction as a business row appears on Kafka with the
+- [x] O1. A test event saved in the same transaction as a business row appears on Kafka with the
   full envelope (D4) and the key defined for its topic (D6).
-- [ ] O2. If that transaction rolls back, nothing is published, after waiting at least 2× the relay
+- [x] O2. If that transaction rolls back, nothing is published, after waiting at least 2× the relay
   interval.
-- [ ] O3. If the app is killed after commit but before Kafka acknowledges, the event is published
-  after restart.
-- [ ] O4. Delivering the same event twice to a consumer causes the side effect exactly once (D2).
-- [ ] O5. The topics from Arch §6 (`registration.requests` 12 partitions, `registration.events` 6,
+- [x] O3. If Kafka does not acknowledge after commit (broker down, or the app killed), the event
+  stays incomplete in the registry and is published **at least once** later; it is marked complete
+  only after Kafka acknowledges. Every copy carries the same `eventId`, so consumers drop repeats
+  (D2, O4). An outage shorter than the producer's `delivery.timeout.ms` gives exactly one copy.
+  *(Revised 2026-11-22 after the T7 spike: "exactly once" is not possible for any outbox that
+  resends after a timeout; decided by minhdau156 at Checkpoint B.)*
+- [x] O4. Delivering the same event twice to a consumer causes the side effect exactly once (D2).
+  *(T11, 2026-11-24: `IdempotentConsumerIT` and `ProbeListenerIT` in notification-service.)*
+- [x] O5. The topics from Arch §6 (`registration.requests` 12 partitions, `registration.events` 6,
   `course.events` 3, `grade.events` 3, `campus.events` 3) are declared in code by their producing
   app and exist after startup with `retention.ms=-1`. The broker does not auto-create topics.
   Publishing to a topic without the key required by D6 fails.
-- [ ] O6. Replay: after 10 probe events, running `infra/replay.sh` on the probe consumer rebuilds
+  *(T12, 2026-11-26: `TopicsIT` and `EventKeysIT` in core-app and in registration-service.)*
+- [x] O6. Replay: after 10 probe events, running `infra/replay.sh` on the probe consumer rebuilds
   exactly the same 10 rows. A `core-app` class with an in-process listener on another module's
   event fails `./mvnw test` (D5).
+  *(T12, 2026-11-26: replay observed by hand, the same probe ids came back with no duplicates;
+  `KafkaOnlyCrossModuleRuleTest` with the `fixture.listener` fixture. Consumers are listed in
+  `infra/consumer-registry.txt`.)*
 
 **API docs**
 - [ ] A1. Each app serves `/v3/api-docs`. `core-app` has one OpenAPI group per Modulith module.
   `./mvnw verify -Pexport-openapi` writes `docs/api/*.json`, and `npm run gen:api` turns it into TS types
-  that the web app compiles against.
+  that the web app compiles against. *(Backend part done in T9, 2026-11-23: core-app serves
+  `/v3/api-docs/<module>`; the export is deterministic and checked on every build. Frontend part open.)*
 
 **Gateway rate limiting**
-- [ ] R1. Exceeding the per-IP limit (default 20 req/s, burst 40, set in config) on any `/api/v1/**`
+- [x] R1. Exceeding the per-IP limit (default 20 req/s, burst 40, set in config) on any `/api/v1/**`
   route returns 429 problem JSON (`code: RATE_LIMITED`) with a `Retry-After` header. Requests under
   the limit are unaffected. The limiter state lives in Redis, so it is shared across gateway replicas.
+  *(Done 2026-12-06 in T14: `RateLimitIT` against a real Redis covers the 429 shape, another IP
+  unaffected, a spoofed `X-Forwarded-For` ignored, and two gateway instances sharing one budget.
+  How it works: Spring Cloud Gateway's `RequestRateLimiter` is a default filter on every route, so
+  `/ws/**` handshakes count too. Spring Cloud Gateway keys each bucket by route id + client IP, so
+  the budget is per IP **per route** (core, registration, notification, ws). `X-Forwarded-For` is
+  read only from `campus.gateway.rate-limit.trusted-proxies` (empty by default). If Redis is
+  down, the limiter lets requests through (fail open).)*
 
 **Containers**
 - [ ] K1. `./mvnw package -DskipTests` followed by `docker compose … --profile apps up -d --build --wait`
   brings all 4 apps up healthy, and `infra/smoke.sh` passes against them. Images run as non-root.
 
 **Errors and API**
-- [ ] E1. An unhandled exception, a validation failure, a `CampusProblem`, and an unknown route
+- [x] E1. An unhandled exception, a validation failure, a `CampusProblem`, and an unknown route
   each return `application/problem+json` with `type, title, status, detail, code, traceId`. Stack
   traces never appear in the response.
 

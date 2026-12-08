@@ -1,0 +1,86 @@
+# core-app settings. The first block is used always; a block with
+# `spring.config.activate.on-profile` is used only when that profile is on.
+
+spring:
+  application:
+    name: core-app
+  datasource:
+    # core_app is the DB user for core-app (created by infra/postgres/init). It owns the
+    # schemas of all core-app modules, but not registration or notification (spec D3).
+    username: core_app
+  flyway:
+    # Each module has its own schema and its own history table (spec "Flyway per schema").
+    # The platform module's migrations live in db/migration/platform/.
+    schemas: platform
+    default-schema: platform
+    locations: classpath:db/migration/platform
+  # Outbox, Kafka producer and Modulith settings come from platform-starter
+  # (campus-platform-defaults.yml): the outbox table lives in the Flyway default schema above.
+
+server:
+  port: 8081
+
+# Copied from pom.xml by Maven when it builds (resource filtering); shown by /ping.
+campus:
+  version: "@project.version@"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+
+---
+# dev: the app on your machine, using the Docker Compose infra (`spring-boot:run` turns this on).
+spring:
+  config:
+    activate:
+      on-profile: dev
+    # Reads the passwords from infra/.env (gitignored), so no password is written here.
+    # The path is relative to backend/core-app, where `spring-boot:run` starts the app.
+    import: optional:file:../../infra/.env[.properties]
+  datasource:
+    # Compose publishes Postgres on port 5433 of your computer (infra/docker-compose.yml).
+    url: jdbc:postgresql://localhost:5433/${POSTGRES_DB:campus}
+    password: ${CORE_APP_DB_PASSWORD}
+  flyway:
+    # Also create the dev-only outbox_probe table (T7 spike).
+    locations: classpath:db/migration/platform, classpath:db/migration/platform-probe
+  kafka:
+    # The Kafka broker from infra/docker-compose.yml.
+    bootstrap-servers: localhost:9092
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+---
+# test: integration tests (*IT). Testcontainers gives the datasource URL, user and password
+# through @ServiceConnection, so none are set here.
+spring:
+  config:
+    activate:
+      on-profile: test
+  flyway:
+    # Also create the dev-only outbox_probe table (T7 spike).
+    locations: classpath:db/migration/platform, classpath:db/migration/platform-probe
+  kafka:
+    producer:
+      properties:
+        # Short timeouts so the outbox tests (OutboxIT) run fast. Production keeps Kafka's defaults
+        # (max.block 60 s, request 30 s, delivery 120 s): an outage shorter than delivery.timeout.ms
+        # gives no duplicate, a longer one may give a second copy with the same eventId (spec O3).
+        max.block.ms: 2000
+        request.timeout.ms: 1000
+        delivery.timeout.ms: 8000
+
+campus:
+  outbox:
+    # Retry often in tests; O2 waits 2x this, O3 waits for a retry round after Kafka is back.
+    retry-interval: 2s
+
+management:
+  endpoint:
+    health:
+      show-details: always

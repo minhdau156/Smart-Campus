@@ -74,19 +74,20 @@ T3 Compose infra (parallel) ─────────────────�
 **Checkpoint A:** `./mvnw verify` green, Compose healthy, kernel ≥ 90% coverage, versions reviewed.
 
 ### Phase 2: First app + outbox risk spike
-- [ ] T6 `core-app` skeleton: ping, Flyway, Modulith `verify()`, boundary-violation fixture (P3)
-- [ ] T7 Outbox spike in `core-app`: O1, O2, O3 as integration tests
+- [x] T6 `core-app` skeleton: ping, Flyway, Modulith `verify()`, boundary-violation fixture (P3)
+- [x] T7 Outbox spike in `core-app`: O1, O2, O3 as integration tests
 
 **Checkpoint B (decision gate):** D1 confirmed or replaced. Human review before Phase 3.
+*Passed 2026-11-22: D1 kept; O3 revised to at-least-once with one `eventId` (see spec D1 spike notes).*
 
 ### Phase 3: Services, errors, events, routing, containers
-- [ ] T8 `platform-starter`: RFC 7807 problem handler (E1)
-- [ ] T9 OpenAPI: springdoc, one group per module, `-Pexport-openapi` → `docs/api/` (A1, backend part)
-- [ ] T10 `registration-service` skeleton + schema-restricted DB user (D3)
-- [ ] T11 `notification-service` skeleton + idempotent consumer (O4)
-- [ ] T12 Topics: per-topic keys, unlimited retention, Kafka-only cross-module rule, replay (O5, O6)
-- [ ] T13 `gateway` routes + `infra/smoke.sh` (I3)
-- [ ] T14 Gateway per-IP rate limiting (R1)
+- [x] T8 `platform-starter`: RFC 7807 problem handler (E1)
+- [x] T9 OpenAPI: springdoc, one group per module, `-Pexport-openapi` → `docs/api/` (A1, backend part)
+- [x] T10 `registration-service` skeleton + schema-restricted DB user (D3)
+- [x] T11 `notification-service` skeleton + idempotent consumer (O4)
+- [x] T12 Topics: per-topic keys, unlimited retention, Kafka-only cross-module rule, replay (O5, O6)
+- [x] T13 `gateway` routes + `infra/smoke.sh` (I3)
+- [x] T14 Gateway per-IP rate limiting (R1)
 - [ ] T15 App container images + Compose `apps` profile (K1)
 
 **Checkpoint C:** 4 apps up both via `spring-boot:run` and as containers, smoke green both ways, full build green.

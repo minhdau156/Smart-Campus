@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- Gets versions and build rules from the root pom.xml. -->
+    <parent>
+        <groupId>edu.campus</groupId>
+        <artifactId>smart-campus</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!--
+        gateway: the single entry point on port 8080. It only forwards requests (routes in
+        application.yml) and turns its own failures (no route, app down, app too slow) into problem
+        JSON. No business code, no database. Built on Spring Cloud Gateway "server-webflux":
+        reactive (Netty), NOT Spring MVC, so platform-starter's MVC parts stay off here.
+    -->
+    <artifactId>gateway</artifactId>
+    <packaging>jar</packaging>
+    <name>Smart Campus :: Gateway</name>
+
+    <dependencies>
+        <!-- ProblemCode (shared error codes), ProblemBody (the error JSON shape), platform defaults. -->
+        <dependency>
+            <groupId>edu.campus</groupId>
+            <artifactId>platform-starter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Spring Cloud Gateway on WebFlux/Netty (version from the Spring Cloud BOM in the root pom). -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
+        </dependency>
+        <!-- RedisRateLimiter keeps each caller's token bucket in Redis, so every gateway instance
+             shares one budget per IP (spec R1). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
+        <!-- /actuator/health (checked by infra/smoke.sh). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- ===== Tests only ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- A real Redis in Docker for the *IT tests (same image as Compose). -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Builds the runnable jar and gives `spring-boot:run`. -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

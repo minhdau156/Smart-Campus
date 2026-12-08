@@ -1,0 +1,83 @@
+# gateway settings. The single entry point: every client calls :8080, and the routes below send
+# each request on to the app that owns it. The gateway changes nothing in the request.
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # The backend addresses come from environment variables, so the containers (T15) can
+          # point them at the Compose service names. The default after ":" is the app started with
+          # `spring-boot:run` on your machine.
+          routes:
+            - id: registration
+              uri: ${REGISTRATION_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/registration/**
+              # Lower order = checked first. Must come before the "core" catch-all.
+              order: 1
+            - id: notification
+              uri: ${NOTIFICATION_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/notification/**
+              order: 1
+            # WebSocket (STOMP, later). The gateway sees the "Upgrade: websocket" header and opens
+            # a ws:// connection to the same address, so an http:// URI is right here too.
+            - id: notification-ws
+              uri: ${NOTIFICATION_URI:http://localhost:8083}
+              predicates:
+                - Path=/ws/**
+              order: 1
+            # Everything else under /api/v1 belongs to core-app (the modular monolith).
+            - id: core
+              uri: ${CORE_APP_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/**
+              order: 100
+          # Per-IP rate limit on every route (spec R1). With no arguments the filter uses the
+          # RedisRateLimiter and the TrustedProxyIpKeyResolver beans from RateLimitConfig, set by
+          # campus.gateway.rate-limit below. Over the limit -> 429 problem JSON with Retry-After
+          # (RateLimitedProblemFilter). If Redis is down, the limiter lets requests through.
+          #
+          # A route that needs an extra limit (registration's later per-user limit) adds a second
+          # RequestRateLimiter in its own `filters`, with its own key resolver AND its own limiter bean:
+          #   filters:
+          #     - name: RequestRateLimiter
+          #       args:
+          #         key-resolver: "#{@userIdKeyResolver}"
+          #         rate-limiter: "#{@perUserRateLimiter}"
+          # Both limits then apply; a request needs a token from each. Mark the per-IP limiter in
+          # RateLimitConfig @Primary once a second limiter bean exists. Do NOT give a route
+          # `redis-rate-limiter.*` args: the limiter stores them per route id, so they would also
+          # replace the per-IP numbers on that route.
+          default-filters:
+            - RequestRateLimiter
+          httpclient:
+            # Give up connecting to a backend after 3 s (milliseconds) -> 503.
+            connect-timeout: 3000
+            # Give up waiting for a backend's answer after 30 s -> 504.
+            response-timeout: 30s
+
+server:
+  port: 8080
+
+campus:
+  gateway:
+    rate-limit:
+      # Each client IP gets a bucket of tokens in Redis: 20 new tokens per second, at most 40,
+      # 1 token per request. So 20 requests/s on average, with bursts up to 40.
+      replenish-rate: 20
+      burst-capacity: 40
+      requested-tokens: 1
+      # Proxies in front of the gateway whose X-Forwarded-For header is believed (CIDR, e.g.
+      # 10.0.0.0/8). Empty = nobody: the key is always the direct peer address, and a client
+      # cannot change it by sending its own X-Forwarded-For.
+      trusted-proxies: []
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info

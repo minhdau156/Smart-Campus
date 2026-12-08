@@ -9,28 +9,28 @@
 when it can't.
 
 **Subtasks**
-- [ ] **13.1** Create `backend/gateway` (Spring Cloud Gateway server-webflux) on port 8080.
-- [ ] **13.2** Configure routes in `application.yml`, with backend URIs from env so containers can override them:
+- [x] **13.1** Create `backend/gateway` (Spring Cloud Gateway server-webflux) on port 8080.
+- [x] **13.2** Configure routes in `application.yml`, with backend URIs from env so containers can override them:
   - `/api/v1/registration/**` → :8082;
   - `/api/v1/notification/**` and `/ws/**` (WebSocket) → :8083;
   - all other `/api/v1/**` → :8081.
-- [ ] **13.3** Write a reactive problem handler: no route → 404, backend down → 503, backend timeout → 504. All return problem JSON, never an HTML error page.
-- [ ] **13.4** Write `GatewayRoutingIT` with stub backends (e.g. MockWebServer). Cover each route plus the 404, 503 and 504 cases.
-- [ ] **13.5** Write `infra/smoke.sh` with a configurable `BASE_URL`. It checks the 3 pings through the gateway, then app health:
+- [x] **13.3** Write a reactive problem handler: no route → 404, backend down → 503, backend timeout → 504. All return problem JSON, never an HTML error page.
+- [x] **13.4** Write `GatewayRoutingIT` with stub backends (e.g. MockWebServer). Cover each route plus the 404, 503 and 504 cases.
+- [x] **13.5** Write `infra/smoke.sh` with a configurable `BASE_URL`. It checks the 3 pings through the gateway, then app health:
   - in `spring-boot:run` mode, through each app's port;
   - in container mode, through `docker compose ps` health status.
 
   It exits non-zero on any failure.
-- [ ] **13.6** Manual: start everything → `bash infra/smoke.sh` exits 0. Stop one app → it exits non-zero.
+- [x] **13.6** Manual: start everything → `bash infra/smoke.sh` exits 0. Stop one app → it exits non-zero.
 
 **Done when**
-- [ ] The 3 pings answer through :8080
-- [ ] Unknown path → 404 problem JSON. App down → 503 problem JSON
-- [ ] `smoke.sh` exits 0 when everything is up and non-zero otherwise
+- [x] The 3 pings answer through :8080
+- [x] Unknown path → 404 problem JSON. App down → 503 problem JSON
+- [x] `smoke.sh` exits 0 when everything is up and non-zero otherwise
 
 **Verify**
-- [ ] `./mvnw -pl backend/gateway -am verify` passes
-- [ ] Step 13.6 was observed
+- [x] `./mvnw -pl backend/gateway -am verify` passes
+- [x] Step 13.6 was observed
 
 **Files:** `backend/gateway/pom.xml`, `GatewayApplication.java`, `application.yml`, `GatewayProblemHandler.java`, `GatewayRoutingIT.java`, `infra/smoke.sh`
 
