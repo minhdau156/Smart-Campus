@@ -87,7 +87,7 @@ T3 Compose infra (parallel) ─────────────────�
 - [x] T11 `notification-service` skeleton + idempotent consumer (O4)
 - [x] T12 Topics: per-topic keys, unlimited retention, Kafka-only cross-module rule, replay (O5, O6)
 - [x] T13 `gateway` routes + `infra/smoke.sh` (I3)
-- [ ] T14 Gateway per-IP rate limiting (R1)
+- [x] T14 Gateway per-IP rate limiting (R1)
 - [ ] T15 App container images + Compose `apps` profile (K1)
 
 **Checkpoint C:** 4 apps up both via `spring-boot:run` and as containers, smoke green both ways, full build green.

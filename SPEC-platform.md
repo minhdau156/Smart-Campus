@@ -354,9 +354,16 @@ quarantined with an issue link. They are never silently deleted.
   `/v3/api-docs/<module>`; the export is deterministic and checked on every build. Frontend part open.)*
 
 **Gateway rate limiting**
-- [ ] R1. Exceeding the per-IP limit (default 20 req/s, burst 40, set in config) on any `/api/v1/**`
+- [x] R1. Exceeding the per-IP limit (default 20 req/s, burst 40, set in config) on any `/api/v1/**`
   route returns 429 problem JSON (`code: RATE_LIMITED`) with a `Retry-After` header. Requests under
   the limit are unaffected. The limiter state lives in Redis, so it is shared across gateway replicas.
+  *(Done 2026-12-06 in T14: `RateLimitIT` against a real Redis covers the 429 shape, another IP
+  unaffected, a spoofed `X-Forwarded-For` ignored, and two gateway instances sharing one budget.
+  How it works: Spring Cloud Gateway's `RequestRateLimiter` is a default filter on every route, so
+  `/ws/**` handshakes count too. Spring Cloud Gateway keys each bucket by route id + client IP, so
+  the budget is per IP **per route** (core, registration, notification, ws). `X-Forwarded-For` is
+  read only from `campus.gateway.rate-limit.trusted-proxies` (empty by default). If Redis is
+  down, the limiter lets requests through (fail open).)*
 
 **Containers**
 - [ ] K1. `./mvnw package -DskipTests` followed by `docker compose … --profile apps up -d --build --wait`

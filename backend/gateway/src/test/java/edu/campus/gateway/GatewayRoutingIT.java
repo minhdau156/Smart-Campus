@@ -44,6 +44,7 @@ class GatewayRoutingIT {
 
     @DynamicPropertySource
     static void backends(DynamicPropertyRegistry registry) {
+        RedisTestContainer.register(registry);
         registry.add("CORE_APP_URI", () -> uriOf(CORE));
         registry.add("REGISTRATION_URI", () -> uriOf(REGISTRATION));
         registry.add("NOTIFICATION_URI", () -> uriOf(NOTIFICATION));

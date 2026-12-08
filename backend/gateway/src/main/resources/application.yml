@@ -36,6 +36,24 @@ spring:
               predicates:
                 - Path=/api/v1/**
               order: 100
+          # Per-IP rate limit on every route (spec R1). With no arguments the filter uses the
+          # RedisRateLimiter and the TrustedProxyIpKeyResolver beans from RateLimitConfig, set by
+          # campus.gateway.rate-limit below. Over the limit -> 429 problem JSON with Retry-After
+          # (RateLimitedProblemFilter). If Redis is down, the limiter lets requests through.
+          #
+          # A route that needs an extra limit (registration's later per-user limit) adds a second
+          # RequestRateLimiter in its own `filters`, with its own key resolver AND its own limiter bean:
+          #   filters:
+          #     - name: RequestRateLimiter
+          #       args:
+          #         key-resolver: "#{@userIdKeyResolver}"
+          #         rate-limiter: "#{@perUserRateLimiter}"
+          # Both limits then apply; a request needs a token from each. Mark the per-IP limiter in
+          # RateLimitConfig @Primary once a second limiter bean exists. Do NOT give a route
+          # `redis-rate-limiter.*` args: the limiter stores them per route id, so they would also
+          # replace the per-IP numbers on that route.
+          default-filters:
+            - RequestRateLimiter
           httpclient:
             # Give up connecting to a backend after 3 s (milliseconds) -> 503.
             connect-timeout: 3000
@@ -44,6 +62,19 @@ spring:
 
 server:
   port: 8080
+
+campus:
+  gateway:
+    rate-limit:
+      # Each client IP gets a bucket of tokens in Redis: 20 new tokens per second, at most 40,
+      # 1 token per request. So 20 requests/s on average, with bursts up to 40.
+      replenish-rate: 20
+      burst-capacity: 40
+      requested-tokens: 1
+      # Proxies in front of the gateway whose X-Forwarded-For header is believed (CIDR, e.g.
+      # 10.0.0.0/8). Empty = nobody: the key is always the direct peer address, and a client
+      # cannot change it by sending its own X-Forwarded-For.
+      trusted-proxies: []
 
 management:
   endpoints:

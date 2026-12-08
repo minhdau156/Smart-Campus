@@ -1,27 +1,19 @@
 package edu.campus.gateway;
 
-import edu.campus.kernel.error.ProblemCode;
 import edu.campus.starter.problem.ProblemBody;
 import java.net.ConnectException;
-import java.net.URI;
-import java.util.Arrays;
-import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Turns every error the gateway itself hits into problem JSON (the same {@link ProblemBody} as the
@@ -49,13 +41,10 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayProblemHandler.class);
 
-    /** Same base as {@link ProblemCode#type()}, for statuses that have no ProblemCode (503, 504). */
-    private static final String TYPE_BASE = "https://campus.edu/problems/";
+    private final ProblemJsonWriter problems;
 
-    private final JsonMapper json;
-
-    GatewayProblemHandler(JsonMapper json) {
-        this.json = json;
+    GatewayProblemHandler(ProblemJsonWriter problems) {
+        this.problems = problems;
     }
 
     @Override
@@ -66,7 +55,7 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
             return Mono.error(error);
         }
         HttpStatusCode status = statusFor(error);
-        String traceId = newTraceId();
+        String traceId = ProblemJsonWriter.newTraceId();
         String request = exchange.getRequest().getMethod() + " "
                 + exchange.getRequest().getPath().value();
         if (status.is5xxServerError()) {
@@ -74,12 +63,7 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
             log.warn("{} -> {} ({}), traceId={}", request, status.value(), error.toString(), traceId);
         }
 
-        ProblemBody body = bodyFor(status, request, traceId);
-        response.setStatusCode(status);
-        response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
-        response.getHeaders().set("X-Trace-Id", traceId);
-        DataBuffer buffer = response.bufferFactory().wrap(json.writeValueAsBytes(body));
-        return response.writeWith(Mono.just(buffer));
+        return problems.write(response, status, detailFor(status, request, traceId), traceId);
     }
 
     /** Picks the status from the error, looking through its causes (Netty wraps them). */
@@ -100,19 +84,6 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
         return HttpStatus.INTERNAL_SERVER_ERROR;
     }
 
-    private static ProblemBody bodyFor(HttpStatusCode status, String request, String traceId) {
-        ProblemCode known = Arrays.stream(ProblemCode.values())
-                .filter(code -> code.status() == status.value())
-                .findFirst()
-                .orElse(null);
-        String code = known != null ? known.name() : codeName(status);
-        URI type = known != null
-                ? known.type()
-                : URI.create(TYPE_BASE + code.toLowerCase(Locale.ROOT).replace('_', '-'));
-        String title = known != null ? known.title() : reasonPhrase(status);
-        return new ProblemBody(type, title, status.value(), detailFor(status, request, traceId), code, traceId, null);
-    }
-
     private static String detailFor(HttpStatusCode status, String request, String traceId) {
         return switch (status.value()) {
             case 404 -> "No route for " + request;
@@ -121,24 +92,5 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
             default ->
                 "The gateway could not handle " + request + ". Quote traceId " + traceId + " when you report it.";
         };
-    }
-
-    /** Code for a status without a ProblemCode, e.g. 503 -> SERVICE_UNAVAILABLE. */
-    private static String codeName(HttpStatusCode status) {
-        HttpStatus known = HttpStatus.resolve(status.value());
-        return known != null ? known.name() : "HTTP_" + status.value();
-    }
-
-    private static String reasonPhrase(HttpStatusCode status) {
-        HttpStatus known = HttpStatus.resolve(status.value());
-        return known != null ? known.getReasonPhrase() : "HTTP " + status.value();
-    }
-
-    /**
-     * Temporary trace id, the same format as the apps' (32 hex characters). T16 replaces it with the
-     * real OpenTelemetry trace id.
-     */
-    private static String newTraceId() {
-        return UUID.randomUUID().toString().replace("-", "");
     }
 }
