@@ -31,6 +31,14 @@ spring:
       # The broker answers only after the record is safely stored. Only then is the event complete.
       acks: all
 
+logging:
+  structured:
+    format:
+      # One JSON object per log line (T17, spec B2). "logstash" puts each MDC entry at the top
+      # level, so the traceId and spanId of a request are plain fields. Tests turn this off
+      # (see the surefire/failsafe settings in the root pom.xml), so their output stays readable.
+      console: logstash
+
 springdoc:
   # Our endpoints answer JSON. Without this the docs say "*/*" (any type) for every answer,
   # and the frontend's generated types get less precise.

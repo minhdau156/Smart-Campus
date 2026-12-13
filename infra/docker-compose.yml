@@ -22,9 +22,12 @@ x-spring-app-env: &spring-app-env
   # "observability" profile), ${VAR:+...} adds the OpenTelemetry Java agent; otherwise it adds nothing.
   JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 ${APPS_OTEL_ENDPOINT:+-javaagent:/otel/opentelemetry-javaagent.jar}
   OTEL_EXPORTER_OTLP_ENDPOINT: ${APPS_OTEL_ENDPOINT:-}
-  # Only traces for now; Prometheus (T17) and Loki (T18) collect metrics and logs.
+  # Traces (T16) and logs (T17, to Loki) for now; Prometheus collects metrics later (T18).
   OTEL_METRICS_EXPORTER: none
-  OTEL_LOGS_EXPORTER: none
+  OTEL_LOGS_EXPORTER: otlp
+  # The agent adds the current span's ids to every log line (MDC). Same names as TraceIdFilter.
+  OTEL_INSTRUMENTATION_COMMON_LOGGING_TRACE_ID_KEY: traceId
+  OTEL_INSTRUMENTATION_COMMON_LOGGING_SPAN_ID_KEY: spanId
   # Empty by default: no Spring profile, like production. APPS_SPRING_PROFILES=dev turns on the dev
   # probes (e.g. ping?emit=true for a trace through Kafka, T16). The SPRING_* addresses above still
   # win over the dev profile's localhost addresses, because environment variables come first.
@@ -280,8 +283,9 @@ services:
   # ---------------------------------------------------------------------------------------------
   # Profile "observability" (T16): see one request across all apps in Grafana.
   #   docker compose -f infra/docker-compose.yml --profile observability up -d --wait
-  # Apps send spans (OTLP) to the OTel Collector, which forwards them to Tempo; Grafana shows them
-  # at http://localhost:3000 (Explore -> Tempo). Data is not kept across restarts (dev only).
+  # Apps send spans and logs (OTLP) to the OTel Collector, which forwards spans to Tempo and logs
+  # to Loki (T17); Grafana shows them at http://localhost:3000 (Explore -> Tempo or Loki), linked
+  # both ways by trace id. Data is not kept across restarts (dev only).
   # ---------------------------------------------------------------------------------------------
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
@@ -296,6 +300,7 @@ services:
       - "127.0.0.1:4318:4318"
     depends_on:
       - tempo
+      - loki
 
   tempo:
     image: grafana/tempo:3.1.1
@@ -303,6 +308,13 @@ services:
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
 
   grafana:
     image: grafana/grafana:13.3.3
@@ -318,6 +330,7 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - tempo
+      - loki
 
 volumes:
   postgres-data:

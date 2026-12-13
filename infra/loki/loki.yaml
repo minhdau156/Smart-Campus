@@ -1,0 +1,38 @@
+# Loki, single process, logs on the container's own disk (Compose profile "observability", T17).
+# Dev only: the data is gone when the container is removed.
+# The OTel Collector sends logs to /otlp. Loki keeps each record's trace_id and span_id as
+# "structured metadata" (searchable fields that are not labels), and service.name as the label
+# service_name.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /tmp/loki
+  storage:
+    filesystem:
+      chunks_directory: /tmp/loki/chunks
+      rules_directory: /tmp/loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  allow_structured_metadata: true
+
+analytics:
+  # Do not send usage statistics to Grafana Labs.
+  reporting_enabled: false

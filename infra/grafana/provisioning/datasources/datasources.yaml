@@ -1,4 +1,5 @@
-# Grafana datasources, loaded at startup (Compose profile "observability", T16).
+# Grafana datasources, loaded at startup (Compose profile "observability", T16/T17).
+# "$$" is a literal "$": Grafana would otherwise read ${...} in this file as an environment variable.
 apiVersion: 1
 
 datasources:
@@ -8,3 +9,28 @@ datasources:
     access: proxy
     url: http://tempo:3200
     isDefault: true
+    jsonData:
+      # Trace -> logs: the "Logs for this span" button opens Loki with every app's log lines of
+      # this trace. The trace id is structured metadata in Loki (not in the log text), hence the
+      # custom query.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+        customQuery: true
+        query: '{service_name=~".+"} | trace_id="$${__trace.traceId}"'
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      # Logs -> trace: a log line with a trace_id gets a link that opens that trace in Tempo.
+      derivedFields:
+        - name: traceId
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: '$${__value.raw}'
+          urlDisplayLabel: View trace

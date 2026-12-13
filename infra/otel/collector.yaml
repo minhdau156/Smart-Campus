@@ -1,5 +1,6 @@
-# OpenTelemetry Collector (Compose profile "observability", T16).
-# Apps send spans here over OTLP; the collector batches them and forwards them to Tempo.
+# OpenTelemetry Collector (Compose profile "observability", T16/T17).
+# Apps send spans and logs here over OTLP; the collector batches them and forwards spans to Tempo
+# and logs to Loki.
 receivers:
   otlp:
     protocols:
@@ -16,6 +17,9 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
+  # Loki takes OTLP logs itself (no Loki-specific exporter needed).
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
 
 service:
   pipelines:
@@ -23,3 +27,7 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlp/tempo]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/loki]

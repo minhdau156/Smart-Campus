@@ -395,8 +395,13 @@ quarantined with an issue link. They are never silently deleted.
   `otel`); containers with `APPS_OTEL_ENDPOINT=http://otel-collector:4318`, plus
   `APPS_SPRING_PROFILES=dev` for the `emit` flag, because the containers run with no Spring
   profile by default. The agent exports only traces for now; metrics and logs come in T17/T18.)*
-- [ ] B2. Every app logs single-line JSON containing `traceId` and `spanId`. Loki can find these
+- [x] B2. Every app logs single-line JSON containing `traceId` and `spanId`. Loki can find these
   logs by `traceId`.
+  *(Done 2026-12-13 in T17, observed with the `apps` profile: trace
+  `1cd5628a1cf7564813ee1bab9e9342c5` → "Related logs" in Tempo opened its 6 core-app log lines in
+  Loki, and a log line's "View trace" link opened the same 13-span trace. Console format: Boot's
+  `logstash` JSON (platform-starter defaults); tests keep plain text. Logs reach Loki through the
+  agent's OTLP log export and the Collector; Loki stores `trace_id`/`span_id` as structured metadata.)*
 - [ ] B3. Prometheus scrapes all 4 apps. The provisioned "Platform overview" dashboard shows
   request rate, p95 latency per route, 5xx rate, JVM memory, and Kafka consumer lag. The Arch §8
   alert rules (lag > 30 s, 5xx > 1%) exist in Prometheus. The seat-sync alert is added by `registration`.

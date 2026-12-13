@@ -8,18 +8,18 @@
 **Goal:** every log line can be found by trace id, and traces link to their logs.
 
 **Subtasks**
-- [ ] **17.1** Turn on Boot structured (JSON) console logging for non-test profiles, and make sure each line has `traceId` and `spanId` fields.
-- [ ] **17.2** Keep plain-text logging in tests so test output stays readable.
-- [ ] **17.3** Add Loki to the `observability` profile, and add a logs pipeline in the Collector (OTLP → Loki).
-- [ ] **17.4** In Grafana, add a Loki datasource with a `traceId` → Tempo link, and turn on Tempo's "trace to logs" link to Loki.
-- [ ] **17.5** Manual: from the B1 trace, open its logs, then from a log line jump back to the trace.
+- [x] **17.1** Turn on Boot structured (JSON) console logging for non-test profiles, and make sure each line has `traceId` and `spanId` fields.
+- [x] **17.2** Keep plain-text logging in tests so test output stays readable.
+- [x] **17.3** Add Loki to the `observability` profile, and add a logs pipeline in the Collector (OTLP → Loki).
+- [x] **17.4** In Grafana, add a Loki datasource with a `traceId` → Tempo link, and turn on Tempo's "trace to logs" link to Loki.
+- [x] **17.5** Manual: from the B1 trace, open its logs, then from a log line jump back to the trace.
 
 **Done when**
-- [ ] Every app log line is single-line JSON with `traceId`/`spanId` (inside a request)
-- [ ] Trace → logs and logs → trace both work in Grafana
+- [x] Every app log line is single-line JSON with `traceId`/`spanId` (inside a request)
+- [x] Trace → logs and logs → trace both work in Grafana
 
 **Verify**
-- [ ] Step 17.5 was observed, and `./mvnw verify` passes
+- [x] Step 17.5 was observed, and `./mvnw verify` passes
 
 **Files:** `platform-starter/…/logging defaults`, `infra/docker-compose.yml`, `infra/otel/collector.yaml`, `infra/grafana/provisioning/datasources/datasources.yaml`
 

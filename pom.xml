@@ -202,6 +202,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <skipTests>${skipUTs}</skipTests>
+                    <systemPropertyVariables combine.children="append">
+                        <!-- Blank = plain-text logs in tests; the apps log JSON (T17, platform-starter defaults). -->
+                        <logging.structured.format.console> </logging.structured.format.console>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
 
@@ -212,6 +216,12 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables combine.children="append">
+                        <!-- Same as surefire above: plain-text logs in tests. -->
+                        <logging.structured.format.console> </logging.structured.format.console>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
 
             <!-- Code format: `spotless:check` runs in `verify` and fails the build on bad format.
@@ -271,7 +281,8 @@
               OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 ./mvnw -pl backend/core-app spring-boot:run
             Then the app starts with the OpenTelemetry Java agent and sends its spans to that OTel
             Collector (Compose profile "observability"). Without the variable nothing changes.
-            Metrics and logs are not exported by the agent (Prometheus and Loki come in T17/T18).
+            The agent exports spans and logs (T17: logs go to Loki, with traceId/spanId in the MDC);
+            metrics are not exported yet (Prometheus comes in T18).
         -->
         <profile>
             <id>otel</id>
@@ -288,7 +299,7 @@
                             <artifactId>spring-boot-maven-plugin</artifactId>
                             <configuration>
                                 <!-- Quoted: the repo path may contain spaces. -->
-                                <jvmArguments>"-javaagent:${project.build.directory}/otel/opentelemetry-javaagent.jar" -Dotel.service.name=${project.artifactId} -Dotel.metrics.exporter=none -Dotel.logs.exporter=none</jvmArguments>
+                                <jvmArguments>"-javaagent:${project.build.directory}/otel/opentelemetry-javaagent.jar" -Dotel.service.name=${project.artifactId} -Dotel.metrics.exporter=none -Dotel.logs.exporter=otlp -Dotel.instrumentation.common.logging.trace-id-key=traceId -Dotel.instrumentation.common.logging.span-id-key=spanId</jvmArguments>
                             </configuration>
                         </plugin>
                     </plugins>

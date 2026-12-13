@@ -94,7 +94,7 @@ T3 Compose infra (parallel) ─────────────────�
 
 ### Phase 4: Observability
 - [x] T16 OTel agent + Collector + Tempo, trace across Kafka (B1)
-- [ ] T17 JSON logs with trace ids → Loki (B2)
+- [x] T17 JSON logs with trace ids → Loki (B2)
 - [ ] T18 Prometheus scrape, "Platform overview" dashboard, alert rules (B3)
 
 **Checkpoint D:** one trace, its logs and its metrics can all be found in Grafana, for both run modes.
