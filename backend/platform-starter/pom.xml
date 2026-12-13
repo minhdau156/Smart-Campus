@@ -41,6 +41,13 @@
             <artifactId>spring-boot-autoconfigure</artifactId>
         </dependency>
 
+        <!-- OpenTelemetry API (no SDK): reads the current span's trace id for problem JSON and
+             X-Trace-Id (TraceIds). The OTel Java agent, when attached, fills in the real span; without
+             the agent the API is a no-op and TraceIds makes up an id. Version from the Boot BOM. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+        </dependency>
         <!-- Spring MVC: the problem handler and the traceId filter. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

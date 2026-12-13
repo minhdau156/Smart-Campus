@@ -11,6 +11,6 @@ public class MdcTraceIdProvider implements TraceIdProvider {
     @Override
     public String traceId() {
         String traceId = MDC.get(TraceIdFilter.MDC_KEY);
-        return traceId != null ? traceId : TraceIdFilter.newTraceId();
+        return traceId != null ? traceId : TraceIds.currentOrNew();
     }
 }

@@ -18,6 +18,11 @@ RUN java -Djarmode=tools -jar application.jar extract --layers --destination ext
 # --- Stage 2: the runtime image --------------------------------------------------------------
 FROM ${JRE_IMAGE}
 RUN groupadd --system campus && useradd --system --gid campus --no-create-home campus
+# OpenTelemetry Java agent (the same file for every app, version pinned in the root pom).
+# Off unless JAVA_TOOL_OPTIONS adds -javaagent:/otel/opentelemetry-javaagent.jar (Compose does
+# that when APPS_OTEL_ENDPOINT is set). It rarely changes, so it comes before the app layers.
+ARG OTEL_AGENT=backend/core-app/target/otel/opentelemetry-javaagent.jar
+COPY ${OTEL_AGENT} /otel/opentelemetry-javaagent.jar
 WORKDIR /application
 # Rarely-changing layers first, so a code-only change rebuilds only the last COPY.
 COPY --from=extract /build/extracted/dependencies/ ./

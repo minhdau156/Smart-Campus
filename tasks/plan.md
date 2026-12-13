@@ -93,7 +93,7 @@ T3 Compose infra (parallel) ─────────────────�
 **Checkpoint C:** 4 apps up both via `spring-boot:run` and as containers, smoke green both ways, full build green.
 
 ### Phase 4: Observability
-- [ ] T16 OTel agent + Collector + Tempo, trace across Kafka (B1)
+- [x] T16 OTel agent + Collector + Tempo, trace across Kafka (B1)
 - [ ] T17 JSON logs with trace ids → Loki (B2)
 - [ ] T18 Prometheus scrape, "Platform overview" dashboard, alert rules (B3)
 

@@ -63,6 +63,11 @@
 
     <build>
         <plugins>
+            <!-- Copies the OpenTelemetry Java agent to target/otel/ (set up in the root pom, T16). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+            </plugin>
             <!-- Builds the runnable jar and gives `spring-boot:run`. -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>

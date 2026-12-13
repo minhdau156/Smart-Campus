@@ -5,3 +5,5 @@
 !backend/registration-service/target/*.jar
 !backend/notification-service/target/*.jar
 !backend/gateway/target/*.jar
+# The OpenTelemetry agent: one copy is enough, it is the same file in every app (T16).
+!backend/core-app/target/otel/opentelemetry-javaagent.jar

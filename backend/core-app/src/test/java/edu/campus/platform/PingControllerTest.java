@@ -44,6 +44,14 @@ class PingControllerTest {
                 .doesNotContain("@");
     }
 
+    @Test
+    void ping_emitTrueWithoutTheDevProbe_isAPlainPing() {
+        var result = mvc.get().uri("/api/v1/platform/ping?emit=true").exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.app").isEqualTo("core-app");
+    }
+
     /** platform-starter's error handling also works in a @WebMvcTest slice. */
     @Test
     void wrongMethodGivesProblemJson() {

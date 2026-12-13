@@ -1,6 +1,7 @@
 package edu.campus.gateway;
 
 import edu.campus.starter.problem.ProblemBody;
+import edu.campus.starter.trace.TraceIds;
 import java.net.ConnectException;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
@@ -55,7 +56,7 @@ class GatewayProblemHandler implements ErrorWebExceptionHandler {
             return Mono.error(error);
         }
         HttpStatusCode status = statusFor(error);
-        String traceId = ProblemJsonWriter.newTraceId();
+        String traceId = TraceIds.currentOrNew();
         String request = exchange.getRequest().getMethod() + " "
                 + exchange.getRequest().getPath().value();
         if (status.is5xxServerError()) {

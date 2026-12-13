@@ -1,5 +1,6 @@
 package edu.campus.gateway;
 
+import edu.campus.starter.trace.TraceIds;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
@@ -74,7 +75,7 @@ class RateLimitedProblemFilter implements GlobalFilter, Ordered {
             long retryAfter = retryAfterSeconds(getHeaders());
             getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
             String detail = "Too many requests from your address. Retry after " + retryAfter + " second(s).";
-            return problems.write(getDelegate(), HttpStatus.TOO_MANY_REQUESTS, detail, ProblemJsonWriter.newTraceId());
+            return problems.write(getDelegate(), HttpStatus.TOO_MANY_REQUESTS, detail, TraceIds.currentOrNew());
         }
     }
 }

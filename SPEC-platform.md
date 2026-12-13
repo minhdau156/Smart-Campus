@@ -383,9 +383,18 @@ quarantined with an issue link. They are never silently deleted.
   traces never appear in the response.
 
 **Observability**
-- [ ] B1. One request to `/api/v1/platform/ping?emit=true` (test-only flag, dev profile only)
+- [x] B1. One request to `/api/v1/platform/ping?emit=true` (test-only flag, dev profile only)
   shows in Grafana/Tempo as one trace spanning gateway → core-app → Kafka → a consumer in
   notification-service.
+  *(Done 2026-12-08 in T16, observed in both run modes: trace `35a17bab50b3cbf5a98369cd59d9e900`
+  with `spring-boot:run`, trace `e019fc71690fd2527f0daa55bd819e84` with the `apps` profile. Each
+  has 13 spans: gateway server/client → core-app GET + inserts → `platform.probe publish` →
+  notification-service `platform.probe process` → its inserts. Problem JSON `traceId`s (core-app,
+  registration-service and gateway 404s) were found in Tempo. How to turn it on:
+  `spring-boot:run` with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` (Maven profile
+  `otel`); containers with `APPS_OTEL_ENDPOINT=http://otel-collector:4318`, plus
+  `APPS_SPRING_PROFILES=dev` for the `emit` flag, because the containers run with no Spring
+  profile by default. The agent exports only traces for now; metrics and logs come in T17/T18.)*
 - [ ] B2. Every app logs single-line JSON containing `traceId` and `spanId`. Loki can find these
   logs by `traceId`.
 - [ ] B3. Prometheus scrapes all 4 apps. The provisioned "Platform overview" dashboard shows

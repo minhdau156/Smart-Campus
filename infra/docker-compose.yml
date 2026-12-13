@@ -18,7 +18,17 @@ x-spring-app-build: &spring-app-build
 
 x-spring-app-env: &spring-app-env
   # The JVM sizes its heap from the container's memory limit, not the host's RAM.
-  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+  # Tracing (T16): when APPS_OTEL_ENDPOINT is set (e.g. http://otel-collector:4318, with the
+  # "observability" profile), ${VAR:+...} adds the OpenTelemetry Java agent; otherwise it adds nothing.
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 ${APPS_OTEL_ENDPOINT:+-javaagent:/otel/opentelemetry-javaagent.jar}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${APPS_OTEL_ENDPOINT:-}
+  # Only traces for now; Prometheus (T17) and Loki (T18) collect metrics and logs.
+  OTEL_METRICS_EXPORTER: none
+  OTEL_LOGS_EXPORTER: none
+  # Empty by default: no Spring profile, like production. APPS_SPRING_PROFILES=dev turns on the dev
+  # probes (e.g. ping?emit=true for a trace through Kafka, T16). The SPRING_* addresses above still
+  # win over the dev profile's localhost addresses, because environment variables come first.
+  SPRING_PROFILES_ACTIVE: ${APPS_SPRING_PROFILES:-}
 
 x-spring-app: &spring-app
   profiles: ["apps"]
@@ -203,6 +213,7 @@ services:
     environment:
       <<: *spring-app-env
       SERVER_PORT: 8081
+      OTEL_SERVICE_NAME: core-app
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_PASSWORD: ${CORE_APP_DB_PASSWORD}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -225,6 +236,7 @@ services:
     environment:
       <<: *spring-app-env
       SERVER_PORT: 8082
+      OTEL_SERVICE_NAME: registration-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_PASSWORD: ${REGISTRATION_SVC_DB_PASSWORD}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -239,6 +251,7 @@ services:
     environment:
       <<: *spring-app-env
       SERVER_PORT: 8083
+      OTEL_SERVICE_NAME: notification-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_SVC_DB_PASSWORD}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -253,6 +266,7 @@ services:
     environment:
       <<: *spring-app-env
       SERVER_PORT: 8080
+      OTEL_SERVICE_NAME: gateway
       SPRING_DATA_REDIS_HOST: redis
       CORE_APP_URI: http://core-app:8081
       REGISTRATION_URI: http://registration-service:8082
@@ -262,6 +276,48 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
+  # ---------------------------------------------------------------------------------------------
+  # Profile "observability" (T16): see one request across all apps in Grafana.
+  #   docker compose -f infra/docker-compose.yml --profile observability up -d --wait
+  # Apps send spans (OTLP) to the OTel Collector, which forwards them to Tempo; Grafana shows them
+  # at http://localhost:3000 (Explore -> Tempo). Data is not kept across restarts (dev only).
+  # ---------------------------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      # OTLP from apps started with spring-boot:run on this computer (gRPC 4317, HTTP 4318).
+      # Containers use otel-collector:4318 inside the Compose network.
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    profiles: ["observability"]
+    environment:
+      # Dev only: no login, everyone is admin. The port listens on 127.0.0.1 only.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - tempo
 
 volumes:
   postgres-data:

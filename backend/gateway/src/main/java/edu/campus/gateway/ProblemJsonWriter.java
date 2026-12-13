@@ -5,7 +5,6 @@ import edu.campus.starter.problem.ProblemBody;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.UUID;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -34,14 +33,6 @@ class ProblemJsonWriter {
         response.getHeaders().set("X-Trace-Id", traceId);
         DataBuffer buffer = response.bufferFactory().wrap(json.writeValueAsBytes(bodyFor(status, detail, traceId)));
         return response.writeWith(Mono.just(buffer));
-    }
-
-    /**
-     * Temporary trace id, the same format as the apps' (32 hex characters). T16 replaces it with the
-     * real OpenTelemetry trace id.
-     */
-    static String newTraceId() {
-        return UUID.randomUUID().toString().replace("-", "");
     }
 
     private static ProblemBody bodyFor(HttpStatusCode status, String detail, String traceId) {

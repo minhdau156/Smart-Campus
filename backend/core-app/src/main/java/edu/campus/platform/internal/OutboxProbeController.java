@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -24,6 +25,19 @@ class OutboxProbeController {
 
     OutboxProbeController(OutboxProbeService probes) {
         this.probes = probes;
+    }
+
+    static final String PING_EMIT_NOTE = "ping?emit=true";
+
+    /**
+     * {@code GET /api/v1/platform/ping?emit=true}: publishes one probe event, which
+     * notification-service consumes. Used to see one trace across gateway, core-app, Kafka and
+     * notification-service in Tempo (T16). Without the dev/test profile this handler does not exist,
+     * and the same URL is a plain ping (PingController).
+     */
+    @GetMapping(path = "/api/v1/platform/ping", params = "emit=true")
+    Map<String, UUID> pingAndEmit() {
+        return Map.of("probeId", probes.create(PING_EMIT_NOTE));
     }
 
     @PostMapping("/api/v1/platform/outbox-probe")

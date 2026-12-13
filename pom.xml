@@ -63,6 +63,8 @@
           https://repo1.maven.org/maven2/org/apache/maven/apache-maven/maven-metadata.xml
         Maven Wrapper 3.3.4
           https://repo1.maven.org/maven2/org/apache/maven/plugins/maven-wrapper-plugin/maven-metadata.xml
+        OpenTelemetry Java agent 2.34.0 (checked 2026-12-08, task T16.1)
+          https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/maven-metadata.xml
     -->
     <properties>
         <java.version>21</java.version>
@@ -73,6 +75,7 @@
         <spotless-maven-plugin.version>3.11.0</spotless-maven-plugin.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+        <opentelemetry-javaagent.version>2.34.0</opentelemetry-javaagent.version>
 
         <!-- Build switch: `./mvnw verify -DskipUTs` skips unit tests and runs only the ITs. -->
         <skipUTs>false</skipUTs>
@@ -160,6 +163,35 @@
                         </layers>
                     </configuration>
                 </plugin>
+                <!--
+                    Runnable apps only, turned on the same way: copies the OpenTelemetry Java agent to
+                    target/otel/opentelemetry-javaagent.jar. Bound to generate-resources, so it is
+                    there before `spring-boot:run` (profile otel below) and before the Docker build.
+                -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <executions>
+                        <execution>
+                            <id>copy-otel-agent</id>
+                            <phase>generate-resources</phase>
+                            <goals>
+                                <goal>copy</goal>
+                            </goals>
+                            <configuration>
+                                <artifactItems>
+                                    <artifactItem>
+                                        <groupId>io.opentelemetry.javaagent</groupId>
+                                        <artifactId>opentelemetry-javaagent</artifactId>
+                                        <version>${opentelemetry-javaagent.version}</version>
+                                        <outputDirectory>${project.build.directory}/otel</outputDirectory>
+                                        <destFileName>opentelemetry-javaagent.jar</destFileName>
+                                    </artifactItem>
+                                </artifactItems>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
 
@@ -233,6 +265,36 @@
     </build>
 
     <profiles>
+        <!--
+            Tracing for `spring-boot:run` (task T16). On by itself when the environment variable
+            OTEL_EXPORTER_OTLP_ENDPOINT is set, e.g.:
+              OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 ./mvnw -pl backend/core-app spring-boot:run
+            Then the app starts with the OpenTelemetry Java agent and sends its spans to that OTel
+            Collector (Compose profile "observability"). Without the variable nothing changes.
+            Metrics and logs are not exported by the agent (Prometheus and Loki come in T17/T18).
+        -->
+        <profile>
+            <id>otel</id>
+            <activation>
+                <property>
+                    <name>env.OTEL_EXPORTER_OTLP_ENDPOINT</name>
+                </property>
+            </activation>
+            <build>
+                <pluginManagement>
+                    <plugins>
+                        <plugin>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-maven-plugin</artifactId>
+                            <configuration>
+                                <!-- Quoted: the repo path may contain spaces. -->
+                                <jvmArguments>"-javaagent:${project.build.directory}/otel/opentelemetry-javaagent.jar" -Dotel.service.name=${project.artifactId} -Dotel.metrics.exporter=none -Dotel.logs.exporter=none</jvmArguments>
+                            </configuration>
+                        </plugin>
+                    </plugins>
+                </pluginManagement>
+            </build>
+        </profile>
         <!--
             ./mvnw verify -Pexport-openapi
             Writes the OpenAPI docs to docs/api/<app>-<group>.json (commit the diff). Runs ONLY the
