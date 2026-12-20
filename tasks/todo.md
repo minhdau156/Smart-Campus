@@ -55,7 +55,7 @@ ids that the task closes are ticked.
 - [ ] ◆ **Checkpoint D: Observability** (in [task18.md](platform/task18.md)) 🙋
 
 ### Phase 5: Web scaffold, CI, handover
-- [ ] [T19](platform/task19.md): Web scaffold + generated API types (7) · closes P2, A1 (frontend)
+- [x] [T19](platform/task19.md): Web scaffold + generated API types (7) · closes P2, A1 (frontend)
 - [ ] [T20](platform/task20.md): GitHub Actions CI (7) · closes C1 · 🙋 at 20.5, 20.7
 - [ ] [T21](platform/task21.md): README + ADRs (6) · closes H1, H2
 - [ ] ◆ **Checkpoint E: `platform` done** (in [task21.md](platform/task21.md)) 🙋

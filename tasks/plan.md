@@ -100,7 +100,7 @@ T3 Compose infra (parallel) ─────────────────�
 **Checkpoint D:** one trace, its logs and its metrics can all be found in Grafana, for both run modes.
 
 ### Phase 5: Web scaffold, CI, handover
-- [ ] T19 `frontend/web` scaffold + generated API types + problem-JSON client (P2, A1 frontend part)
+- [x] T19 `frontend/web` scaffold + generated API types + problem-JSON client (P2, A1 frontend part)
 - [ ] T20 GitHub Actions CI + Trivy (fs + images) + Dependency-Check (C1)
 - [ ] T21 README (H1) + 15 ADRs (H2)
 

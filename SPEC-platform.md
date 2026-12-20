@@ -70,7 +70,7 @@ versions (`latest`, `+`, `^` on majors) anywhere, including Docker image tags.
 | API docs | springdoc-openapi (Boot 4 compatible line), `openapi-typescript` (web) | C13 |
 | Images | Dockerfile using Spring Boot layered jar on a pinned Eclipse Temurin 21 JRE base | C12. Buildpacks rejected: harder to add the OTel agent and to read |
 | Formatting | Spotless + palantir-java-format (Java), ESLint + Prettier (TS) | |
-| Web | Node 24 LTS, npm, Vite, React, TypeScript (strict), Vitest + Testing Library | Already installed: Node 24.22, npm 11.19 |
+| Web | Node 24 LTS, npm, Vite, React, TypeScript (strict), Vitest + Testing Library | Already installed: Node 24.22, npm 11.19. TypeScript pinned to 5.9.3, not the newest 7.x: typescript-eslint 8.76 supports TS < 6.1 and openapi-typescript 7.13 asks for ^5 (T19, 2026-12-20) |
 | Containers | Docker Compose v2 | Already installed: Docker 29.9, Compose 5.6 |
 | Observability | OpenTelemetry Java agent, OTel Collector, Tempo, Prometheus, Loki, Grafana | Tempo instead of Jaeger so that Grafana is the single UI |
 | Mail (dev) | Mailpit | Stand-in for SMTP (map assumption 4) |
@@ -300,7 +300,9 @@ quarantined with an issue link. They are never silently deleted.
 **Repo and build**
 - [ ] P1. A fresh clone with JDK 21, Node 24, and Docker can run `./mvnw verify` with no other
   setup. The build passes, including the ITs (failsafe) and `spotless:check`.
-- [ ] P2. `npm --prefix frontend/web ci && npm --prefix frontend/web run lint test build` passes.
+- [x] P2. `npm --prefix frontend/web ci && npm --prefix frontend/web run lint test build` passes.
+  *(Done 2026-12-20 in T19: from a fresh `npm ci`, `gen:api`, `lint` (ESLint + Prettier check),
+  `test` (6 Vitest tests) and `build` (`tsc --noEmit` + `vite build`) all pass.)*
 - [x] P3. Adding a class in `core-app` that imports another module's `internal` package makes
   `./mvnw test` fail with a Modulith violation. Proven by a test fixture that is kept in the repo.
 
@@ -348,10 +350,12 @@ quarantined with an issue link. They are never silently deleted.
   `infra/consumer-registry.txt`.)*
 
 **API docs**
-- [ ] A1. Each app serves `/v3/api-docs`. `core-app` has one OpenAPI group per Modulith module.
+- [x] A1. Each app serves `/v3/api-docs`. `core-app` has one OpenAPI group per Modulith module.
   `./mvnw verify -Pexport-openapi` writes `docs/api/*.json`, and `npm run gen:api` turns it into TS types
   that the web app compiles against. *(Backend part done in T9, 2026-11-23: core-app serves
-  `/v3/api-docs/<module>`; the export is deterministic and checked on every build. Frontend part open.)*
+  `/v3/api-docs/<module>`; the export is deterministic and checked on every build. Frontend part done in T19, 2026-12-20: `gen:api` writes one
+  file per `docs/api/*.json` to `frontend/web/src/shared/api/generated/`; a wrong API path fails
+  `tsc`.)*
 
 **Gateway rate limiting**
 - [x] R1. Exceeding the per-IP limit (default 20 req/s, burst 40, set in config) on any `/api/v1/**`
