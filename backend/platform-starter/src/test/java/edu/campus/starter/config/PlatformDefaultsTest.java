@@ -32,6 +32,19 @@ class PlatformDefaultsTest {
     }
 
     @Test
+    void addsTheMetricsDefaults() {
+        StandardEnvironment environment = environmentWith(Map.of("spring.application.name", "core-app"));
+
+        assertThat(environment.getProperty("management.endpoints.web.exposure.include"))
+                .isEqualTo("health, info, prometheus");
+        assertThat(environment.getProperty(
+                        "management.metrics.distribution.percentiles-histogram[http.server.requests]"))
+                .isEqualTo("true");
+        assertThat(environment.getProperty("management.metrics.tags.application"))
+                .isEqualTo("core-app");
+    }
+
+    @Test
     void theOutboxTableIsInTheAppsOwnFlywaySchema() {
         // core-app -> platform; registration-service -> registration (T10), ...
         assertThat(environmentWith(Map.of("spring.flyway.default-schema", "platform"))

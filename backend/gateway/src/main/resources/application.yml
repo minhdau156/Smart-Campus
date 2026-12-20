@@ -75,9 +75,3 @@ campus:
       # 10.0.0.0/8). Empty = nobody: the key is always the direct peer address, and a client
       # cannot change it by sending its own X-Forwarded-For.
       trusted-proxies: []
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info

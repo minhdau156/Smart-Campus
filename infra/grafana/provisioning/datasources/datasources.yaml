@@ -1,4 +1,4 @@
-# Grafana datasources, loaded at startup (Compose profile "observability", T16/T17).
+# Grafana datasources, loaded at startup (Compose profile "observability", T16/T17/T18).
 # "$$" is a literal "$": Grafana would otherwise read ${...} in this file as an environment variable.
 apiVersion: 1
 
@@ -34,3 +34,9 @@ datasources:
           datasourceUid: tempo
           url: '$${__value.raw}'
           urlDisplayLabel: View trace
+
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    url: http://prometheus:9090

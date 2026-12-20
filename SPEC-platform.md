@@ -402,9 +402,17 @@ quarantined with an issue link. They are never silently deleted.
   Loki, and a log line's "View trace" link opened the same 13-span trace. Console format: Boot's
   `logstash` JSON (platform-starter defaults); tests keep plain text. Logs reach Loki through the
   agent's OTLP log export and the Collector; Loki stores `trace_id`/`span_id` as structured metadata.)*
-- [ ] B3. Prometheus scrapes all 4 apps. The provisioned "Platform overview" dashboard shows
+- [x] B3. Prometheus scrapes all 4 apps. The provisioned "Platform overview" dashboard shows
   request rate, p95 latency per route, 5xx rate, JVM memory, and Kafka consumer lag. The Arch §8
   alert rules (lag > 30 s, 5xx > 1%) exist in Prometheus. The seat-sync alert is added by `registration`.
+  *(Done 2026-12-13 in T18, observed with the `apps` + `observability` profiles: the 4
+  `apps-container` targets UP, all 6 panels with data (plus a 429 panel), both rules health "ok",
+  `promtool check rules` exit 0. Lag-in-seconds decision (18.3, chosen by the user): no exporter
+  container. platform-starter's `ConsumerRecordAgeMeter` gauges the age of the last record each
+  consumer group got (`campus_kafka_consumer_record_age_seconds`); the alert needs that age over
+  30 s AND Kafka's own `records-lag` (unread messages) above 0, so a quiet topic does not fire.
+  Prometheus has two target sets, `apps-local` and `apps-container`; the dashboard's "Mode"
+  variable shows one, because `host.docker.internal:8080` also reaches the gateway container.)*
 
 **CI**
 - [ ] C1. `.github/workflows/ci.yml` runs P1, P2, a check that generated API types are up to date, Trivy (filesystem + the 4 app images), and OWASP

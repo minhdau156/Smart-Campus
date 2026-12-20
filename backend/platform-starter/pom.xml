@@ -48,6 +48,12 @@
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-api</artifactId>
         </dependency>
+        <!-- Not optional: every app gets /actuator/prometheus (T18), which Prometheus scrapes.
+             Brings micrometer-core, used by ConsumerRecordAgeMeter. Version from the Boot BOM. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <!-- Spring MVC: the problem handler and the traceId filter. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

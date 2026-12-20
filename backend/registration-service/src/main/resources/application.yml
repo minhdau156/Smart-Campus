@@ -25,12 +25,6 @@ server:
 campus:
   version: "@project.version@"
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info
-
 ---
 # dev: the app on your machine, using the Docker Compose infra (`spring-boot:run` turns this on).
 spring:

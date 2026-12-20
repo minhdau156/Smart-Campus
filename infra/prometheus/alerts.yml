@@ -1,0 +1,34 @@
+# Alert rules of Arch §8 (T18, spec B3). Check: promtool check rules infra/prometheus/alerts.yml
+# (see tasks/platform/task18.md). The seat-sync alert is added later by the registration module.
+# Prometheus shows firing alerts at http://localhost:9090/alerts. Nothing sends them anywhere yet.
+groups:
+  - name: platform
+    rules:
+      # Lag in seconds = age of the last record a consumer group got (platform-starter's
+      # ConsumerRecordAgeMeter). That age also grows on a quiet topic, so the rule also needs
+      # unread messages above 0 (Kafka's own records-lag: the latest count per partition;
+      # records-lag-max is NaN while the consumer is idle, so it is not used).
+      - alert: KafkaConsumerLagOver30s
+        expr: |
+          max by (application, group) (campus_kafka_consumer_record_age_seconds) > 30
+          and on (application)
+          max by (application) (kafka_consumer_fetch_manager_records_lag) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: consumer group {{ $labels.group }} is more than 30 s behind"
+
+      # Share of HTTP answers that are 5xx, per app, over 5 minutes. Actuator calls (scrapes,
+      # health checks) are left out, so they do not hide real errors.
+      - alert: ServerErrorRateOver1Percent
+        expr: |
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*"}[5m]))
+          /
+          sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m]))
+          > 0.01
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: {{ $value | humanizePercentage }} of requests answer 5xx"

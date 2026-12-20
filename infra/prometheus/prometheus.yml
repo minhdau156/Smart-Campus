@@ -1,0 +1,33 @@
+# Prometheus (Compose profile "observability", T18). It reads /actuator/prometheus of the 4 apps
+# every 15 s and checks the alert rules in alerts.yml. UI: http://localhost:9090 (Status -> Targets).
+#
+# Two target sets, because the apps run in one of two ways. Only one set is UP at a time; the
+# other shows DOWN, which is expected:
+#   apps-local      apps started with `./mvnw ... spring-boot:run` on this computer
+#   apps-container  apps as containers (Compose profile "apps", T15), found by service name
+# Each app also tags its own metrics with application="<name>" (platform-starter).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: apps-local
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:8080 # gateway
+          - host.docker.internal:8081 # core-app
+          - host.docker.internal:8082 # registration-service
+          - host.docker.internal:8083 # notification-service
+
+  - job_name: apps-container
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - gateway:8080
+          - core-app:8081
+          - registration-service:8082
+          - notification-service:8083

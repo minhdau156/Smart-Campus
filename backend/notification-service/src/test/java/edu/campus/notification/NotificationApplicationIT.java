@@ -67,6 +67,19 @@ class NotificationApplicationIT {
         assertThat(Instant.parse(body.get("time").asString())).isNotNull();
     }
 
+    /** platform-starter turns on /actuator/prometheus with latency buckets for p95 (T18, spec B3). */
+    @Test
+    void prometheusEndpointHasRequestLatencyBuckets() throws Exception {
+        get("/api/v1/notification/ping");
+
+        HttpResponse<String> response = get("/actuator/prometheus");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body())
+                .contains("http_server_requests_seconds_bucket{")
+                .contains("application=\"notification-service\"");
+    }
+
     /** platform-starter is active: errors are problem JSON with a traceId (spec E1). */
     @Test
     void unknownRouteIsProblemJson() throws Exception {

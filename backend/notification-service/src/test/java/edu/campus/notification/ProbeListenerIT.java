@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import edu.campus.kernel.event.DomainEvent;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
 class ProbeListenerIT {
 
     private static final String TOPIC = "platform.probe";
+
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private KafkaContainer kafka;
@@ -94,6 +102,29 @@ class ProbeListenerIT {
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT probe_id, note FROM notification.probe_read_model WHERE event_id = ?", eventId);
         assertThat(row).containsEntry("probe_id", probeId).containsEntry("note", "hello");
+    }
+
+    /** The consumer lag in seconds that the Arch §8 alert uses (T18, spec B3). */
+    @Test
+    void aProcessedRecordShowsItsAgeOnThePrometheusEndpoint() throws Exception {
+        UUID probeId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+
+        send(probeId, envelope(eventId, probeId, "age"));
+        await().atMost(Duration.ofSeconds(30)).until(() -> rows(eventId) == 1);
+
+        assertThat(scrape())
+                .containsPattern("campus_kafka_consumer_record_age_seconds\\{[^}]*group=\"notification\\.probe\"")
+                .containsPattern("campus_kafka_consumer_record_age_seconds\\{[^}]*topic=\"platform\\.probe\"");
+    }
+
+    private String scrape() throws Exception {
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/prometheus"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString())
+                .body();
     }
 
     /** The envelope as core-app's outbox writes it: DomainEvent with the probe as payload. */

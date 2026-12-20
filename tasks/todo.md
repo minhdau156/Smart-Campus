@@ -51,7 +51,7 @@ ids that the task closes are ticked.
 ### Phase 4: Observability
 - [x] [T16](platform/task16.md): Traces (7) · closes B1
 - [x] [T17](platform/task17.md): JSON logs → Loki (5) · closes B2
-- [ ] [T18](platform/task18.md): Metrics, dashboard, alerts (6) · closes B3 · 🙋 at 18.3
+- [x] [T18](platform/task18.md): Metrics, dashboard, alerts (6) · closes B3 · 🙋 at 18.3
 - [ ] ◆ **Checkpoint D: Observability** (in [task18.md](platform/task18.md)) 🙋
 
 ### Phase 5: Web scaffold, CI, handover

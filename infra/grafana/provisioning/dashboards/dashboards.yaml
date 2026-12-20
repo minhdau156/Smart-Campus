@@ -1,0 +1,11 @@
+# Grafana loads every dashboard JSON in infra/grafana/dashboards at startup (T18).
+# Edits made in the Grafana UI are not saved to these files: change the JSON file instead.
+apiVersion: 1
+
+providers:
+  - name: smart-campus
+    folder: Smart Campus
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

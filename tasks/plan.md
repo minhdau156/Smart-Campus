@@ -95,7 +95,7 @@ T3 Compose infra (parallel) ─────────────────�
 ### Phase 4: Observability
 - [x] T16 OTel agent + Collector + Tempo, trace across Kafka (B1)
 - [x] T17 JSON logs with trace ids → Loki (B2)
-- [ ] T18 Prometheus scrape, "Platform overview" dashboard, alert rules (B3)
+- [x] T18 Prometheus scrape, "Platform overview" dashboard, alert rules (B3)
 
 **Checkpoint D:** one trace, its logs and its metrics can all be found in Grafana, for both run modes.
 
@@ -133,5 +133,7 @@ T3 Compose infra (parallel) ─────────────────�
 2. **Consumer lag in seconds (T18.3):** the Arch alert "lag over 30 s" needs lag measured in
    time. The Kafka client metric counts messages, so this likely needs one extra lag-exporter
    container. Decide at T18.
+   *Decided 2026-12-13 (T18): no extra container. platform-starter measures the age of the last
+   consumed record; the alert also needs unread messages > 0. See spec B3.*
 3. **NVD API key (T20.5):** OWASP Dependency-Check needs an `NVD_API_KEY` GitHub secret to run in a
    reasonable time. You add it when the repo exists.

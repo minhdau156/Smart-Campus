@@ -39,6 +39,21 @@ logging:
       # (see the surefire/failsafe settings in the root pom.xml), so their output stays readable.
       console: logstash
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # /actuator/prometheus is what Prometheus scrapes (T18, spec B3).
+        include: health, info, prometheus
+  metrics:
+    tags:
+      # Every metric says which app it came from, so dashboards and alerts can group by app.
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Latency buckets for HTTP requests, so Prometheus can work out p95 per route.
+        "[http.server.requests]": true
+
 springdoc:
   # Our endpoints answer JSON. Without this the docs say "*/*" (any type) for every answer,
   # and the frontend's generated types get less precise.
